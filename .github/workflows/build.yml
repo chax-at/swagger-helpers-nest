@@ -3,18 +3,25 @@ on:
   release:
     types: [published]
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22.x'
+          node-version: '26'
           registry-url: 'https://registry.npmjs.org'
-      - run: npm ci
-      - run: npm publish --provenance --access public
+      - name: Check release tag matches package version
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${RELEASE_TAG#v}" != "$PKG_VERSION" ]; then
+            echo "::error::Release tag '$RELEASE_TAG' does not match package.json version '$PKG_VERSION'"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm stage publish --access public --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
